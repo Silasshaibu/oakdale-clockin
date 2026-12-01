@@ -280,19 +280,28 @@ await test("enrolment code: one-time, 10 minutes", async () => {
 });
 await test("update policy: force update sets the grace deadline; only the owner changes the certificate", async () => {
   const cert = "c".repeat(64);
-  await asUser(OWNER, () => q(`update update_policies set latest_version_code = 10001, signing_cert_sha256 = $1 where school_id = 1`, [cert]));
+  const repo = "https://github.com/oakdale/example";
+  await asUser(OWNER, () => q("select office_release_settings($1,$2)",[cert,repo]));
+  await rejects(asUser(HEAD, () => q("select office_release_settings($1,$2)",[cert,repo])), /Only the owner/, "certificate settings");
+  await rejects(asUser(OWNER, () => q("select office_force_version(10001,5)")), /verified published/, "no release");
+  await q("update admins set must_change_password=false where user_id=$1",[OWNER]);
+  const publish=(certArg,actor=OWNER)=>q("select office_publish($1,1,10001,'1.0.1',$2,$3,1024,$4,'Notes',$5)",[actor,repo+"/releases/download/v1/a.apk","a".repeat(64),certArg,repo]);
+  await rejects(publish("b".repeat(64)),/policy changed/,"certificate mismatch");
+  await rejects(publish(cert,BURSAR),/Editor access/,"read-only publisher");
+  await publish(cert);
+  await rejects(publish(cert),/not newer/,"replayed publication");
   await rejects(
     asUser(HEAD, () => q(`update update_policies set min_version_code = 10002 where school_id = 1`)),
-    /min_not_above_latest/,
+    /permission denied/,
     "min above latest",
   );
-  const r = await asUser(HEAD, () => one(`select force_update(5) r`));
+  const r = await asUser(HEAD, () => one(`select office_force_version(10001,5) r`));
   eq([r.r.min_version_code, r.r.phones_below], [10001, 1]);
   const p = await one(`select min_version_set_at, block_after, grace_days from update_policies where school_id = 1`);
   eq(Math.round((new Date(p.block_after) - new Date(p.min_version_set_at)) / 86400000), 5);
   await rejects(
     asUser(HEAD, () => q(`update update_policies set signing_cert_sha256 = $1 where school_id = 1`, ["d".repeat(64)])),
-    /Only the owner/,
+    /permission denied/,
     "head changes cert",
   );
   const log = await one(`select count(*)::int n from audit_log where target_type = 'update_policies' and actor_type = 'ADMIN'`);
@@ -324,6 +333,27 @@ await test("per-device rate limit", async () => {
   const hits = [];
   for (let i = 0; i < 4; i++) hits.push((await one(`select device_rate_hit(1, 3, 60) ok`)).ok);
   eq(hits, [true, true, true, false]);
+});
+
+await test("phone status only returns the authenticated school's staff and release", async () => {
+  const call = async (args) => (await asUser(null, () => one(
+    "select public.phone_status($1, $2, $3, $4, $5, $6, $7) as body", args), "service_role")).body;
+  const bootstrap = ["tokenhash1", 10000, "bootstrap", null, null, null, null];
+  eq((await call(["wrong", ...bootstrap.slice(1)])).error, "unauthorized");
+  await rejects(asUser(OWNER, () => q("select public.phone_status('tokenhash1',1,'bootstrap')")), /permission denied/, "dashboard direct call");
+  const initial = await call(bootstrap);
+  eq(initial.config.school_id, 1);
+  ok(initial.staff.length >= 10 && initial.staff.every(s => s.staff_code !== "X-001"), "staff scoping");
+  eq(initial.update_policy.latest, 10001, "verified release reaches enrolled phones");
+  eq((await call(["tokenhash1", 10000, "bootstrap", "2100-01-01", null, null, null])).staff, []);
+  const digest = "a".repeat(64);
+  const beat = ["tokenhash1", 10000, "heartbeat", null, 7, 83, "1.0.0"];
+  const { update_policy: policy } = await call(beat);
+  eq([policy.latest, policy.min, policy.sha256], [10001, 10001, digest]);
+  eq(await one("select pending_count,battery,app_version_code from devices where id=1"),
+    {pending_count:7,battery:83,app_version_code:10000});
+  await q("update devices set status='SUSPENDED' where id=1");
+  eq((await call(beat)).error, "unauthorized");
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

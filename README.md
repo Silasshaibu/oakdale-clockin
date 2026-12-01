@@ -25,6 +25,24 @@ git config core.hooksPath .githooks
 
 CI runs the same check on every push (`node scripts/check-secrets.mjs --all`).
 
-## Status
+## Run the office dashboard
 
-Built in phases; see `supabase/README.md` for the database.
+Use Node 24. From `web/`, run `npm ci`, copy `.env.example` to `.env.local` and set the
+Supabase credentials and QR signing key for your deployment. Run `npm run dev` and
+open the local URL. The database requires the migrations in `supabase/migrations/` in
+filename order. Sign in with a school admin account. Seeded admins must choose a new password.
+
+On Releases, the owner pins the release signing certificate SHA-256 and public GitHub
+repository. Editors can select a GitHub release APK or paste its asset URL. The server
+checks the package, version, signature, contents and certificate before publishing.
+The verifier supports Oakdale’s single RSA signer with Android v2 and optional v3 signatures.
+Requiring an update is a separate action with a grace deadline.
+
+## Local verification
+
+In `supabase/tests/`, run `npm ci` and `npm test` for the database tests. In `web/`,
+run `npm test` and `npm run build`, then `node tests/office-browser.mjs` for the office
+browser workflows. The browser suite uses an isolated Chrome profile and loopback fixture
+services. For Playwright-managed Chromium, install it with `npx playwright install chromium`
+and set `OAKDALE_BROWSER_CHANNEL=chromium`. After the web build, run
+`node phone-api.mjs` from `supabase/tests/` for the phone HTTP regression suite.
