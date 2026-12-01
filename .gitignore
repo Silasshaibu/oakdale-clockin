@@ -45,3 +45,6 @@ Thumbs.db
 .idea/
 .vscode/
 shots/
+
+# ---- Rust launcher ----
+/target/

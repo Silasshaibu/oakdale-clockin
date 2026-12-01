@@ -1,0 +1,14 @@
+[package]
+name = "oakdale-dashboard"
+version = "0.1.0"
+edition = "2021"
+description = "Starts the built Oakdale office dashboard (web/) locally; --screenshot saves a picture of it"
+
+[[bin]]
+name = "oakdale-dashboard"
+path = "launcher/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
