@@ -1,0 +1,12 @@
+{
+  "name": "oakdale-db-tests",
+  "private": true,
+  "type": "module",
+  "description": "Runs supabase/migrations + seed.sql in an embedded Postgres (PGlite) and checks rules, RLS and grants.",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.0"
+  }
+}

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks commits that contain a keystore, a .env file or a secret key.
+# Enable once per clone:  git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/scripts/check-secrets.mjs" --staged
